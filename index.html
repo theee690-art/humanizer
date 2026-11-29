@@ -53,6 +53,8 @@ select{font:16px "Instrument Sans";min-height:44px;padding:0 10px;border-radius:
 .hi{color:var(--red)}.mid{color:var(--blue)}.lo{color:var(--ok)}
 .status{font-size:14px;color:var(--mute);min-height:1.4em}
 .ni{font:16px "Instrument Sans";min-height:44px;width:92px;padding:0 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+#toast{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:50;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font:600 15px "Instrument Sans";box-shadow:0 6px 24px rgba(0,0,0,.35);display:none}
+#toast.err{background:var(--red);color:#fff}
 .notes{color:var(--mute);font-size:14px;max-width:75ch}
 .notes h3{color:var(--ink);font:700 17px "Schibsted Grotesk";margin:18px 0 4px}
 details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
@@ -60,6 +62,7 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:var(--ink);m
 </style>
 </head>
 <body>
+<div id="toast" role="status" aria-live="polite"></div>
 <main class="band">
   <h1>Humanizer <span>+ AI check</span> <button class="btn alt sm" id="openSetup" style="vertical-align:middle">Settings</button></h1>
   <p class="sub">Paste text, code or an image, or give it a task in Write mode. It writes or rewrites until the AI score is as low as it can get, then you can download a PDF or Word file.</p>
@@ -125,7 +128,7 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:var(--ink);m
       </select>
     </label>
     <label class="sel">Max passes
-      <select id="passes"><option>1</option><option>2</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
+      <select id="passes"><option>1</option><option>2</option><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
     </label>
     <label class="sel" id="slipWrap">Human slips
       <select id="slips"><option value="0">Off</option><option value="1" selected>Light</option><option value="2">Strong</option></select>
@@ -306,7 +309,7 @@ async function judge(t){
     let v;
     try{v=await sample.json(q,{cache:false,modelTier:'quick'})}catch(e){if(e&&e.code)throw e;const r=await sample(q,{cache:false,modelTier:'quick'});v=JSON.parse((r.text.match(/\{[\s\S]*\}/)||['{}'])[0])}
     return{pct:Math.max(0,Math.min(100,Math.round(+v.ai_percent||0))),worst:(v.worst||[]).slice(0,5).map(String),fix:(v.fix||[]).slice(0,3).map(String)};
-  }catch(e){if(e&&e.code==='rate_limited')throw e;return null}
+  }catch(e){if(e&&(e.code==='rate_limited'||e.code==='bad_key'||e.code==='network'))throw e;return null}
 }
 
 
@@ -389,7 +392,7 @@ async function deep(){
     const worst=(v.worst_sentences||[]).slice(0,3).map(String);
     $('st').textContent=`Deep check: ${pct}% AI-like. `+(reasons.length?'Why: '+reasons.join('; ')+'.':'')+(worst.length?' Most robotic: "'+worst[0]+'"':'');
   }catch(e){
-    const c=e&&e.code;$('st').textContent=c==='rate_limited'?'Too many requests. Wait a minute.':(c==='not_granted'||c==='bad_key'||c==='no_key')?'Key problem. Check it in Settings.':'Deep check failed. Try again.';
+    const c=e&&e.code;$('st').textContent=c==='rate_limited'?'Too many requests. Wait a minute.':(c==='not_granted'||c==='bad_key'||c==='no_key')?'Key problem. Check it in Settings.':(e&&e.message)||'Deep check failed. Try again.';
   }finally{busy=false;$('go').disabled=$('deep').disabled=false}
 }
 
@@ -488,7 +491,7 @@ async function gzFix(){
     if(mode==='text')best.out=addSlips(best.out,$('slips').value);
     showOut(best.out);render(1,best.r);$('gzPct').value=$('gzMix').value=$('gzHum').value='';$('gzSent').value='';
     $('st').textContent=`New version ready (${best.r.score??'–'}% on this page). Copy it and check ${name} again, then enter the new scores.`;
-  }catch(e){const c=e&&e.code;$('st').textContent=c==='rate_limited'?'Too many requests. Wait a minute.':(c==='not_granted'||c==='bad_key'||c==='no_key')?'Key problem. Check it in Settings.':'Something went wrong. Try again.'}
+  }catch(e){const c=e&&e.code;$('st').textContent=c==='rate_limited'?'Too many requests. Wait a minute.':(c==='not_granted'||c==='bad_key'||c==='no_key')?'Key problem. Check it in Settings.':(e&&e.message)||'Something went wrong. Try again.'}
   finally{busy=false;$('go').disabled=$('deep').disabled=$('gzFix').disabled=false}
 }
 $('gzFix').onclick=gzFix;
@@ -541,7 +544,7 @@ async function generate(){
     }
     best.out=addSlips(best.out,$('slips').value);showOut(best.out);render(1,best.r);
     $('st').textContent=`Done: ${best.r.score??'–'}% AI on this page. Download it or copy it below.`;
-  }catch(e){const c=e&&e.code;$('st').textContent=c==='rate_limited'?'Too many requests. Wait a minute.':(c==='not_granted'||c==='bad_key'||c==='no_key')?'Key problem. Check it in Settings.':'Something went wrong. Try again.'}
+  }catch(e){const c=e&&e.code;$('st').textContent=c==='rate_limited'?'Too many requests. Wait a minute.':(c==='not_granted'||c==='bad_key'||c==='no_key')?'Key problem. Check it in Settings.':(e&&e.message)||'Something went wrong. Try again.'}
   finally{busy=false;$('go').disabled=$('deep').disabled=false}
 }
 
@@ -578,7 +581,7 @@ refresh();
 
 // ---- Free AI provider (Gemini / Groq), replaces Claude ----
 let OVR=null;const CFG={get prov(){if(OVR)return OVR.prov;try{return localStorage.getItem('hz_prov')||'gemini'}catch(e){return'gemini'}},get key(){if(OVR)return OVR.key;try{return localStorage.getItem('hz_key')||''}catch(e){return''}},get model(){if(OVR)return '';try{return localStorage.getItem('hz_model')||''}catch(e){return''}}};
-let autoModel='',autoMain='',autoBackup='';
+let autoModel='',autoMain='',autoBackup='',gemList=[];
 const toB64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(f)});
 function err(code,message){const e=new Error(message);e.code=code;return e}
 async function pickModel(){
@@ -586,14 +589,15 @@ async function pickModel(){
   if(CFG.prov==='claude')return autoModel='claude-sonnet-5-5';
   try{
     if(CFG.prov==='gemini'){
-      const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key='+encodeURIComponent(CFG.key));
+      const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key='+encodeURIComponent(CFG.key),{signal:AbortSignal.timeout?AbortSignal.timeout(20000):undefined});
       if(r.status===400||r.status===403)throw err('bad_key','Key not accepted');
       const j=await r.json();
       const ok=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/','')).filter(n=>/flash/.test(n)&&!/image|tts|live|audio|embed|lite|thinking-exp/.test(n));
       const stable=ok.filter(n=>!/preview|exp/.test(n));
       const ver=n=>parseFloat((n.match(/(\d+(\.\d+)?)/)||[0,0])[1]);
       const list=(stable.length?stable:ok).sort((a,b)=>ver(b)-ver(a)||a.length-b.length);
-      autoModel=list[0]||'gemini-2.5-flash';
+      gemList=[...new Set([...list.slice(0,3),'gemini-2.5-flash','gemini-flash-latest','gemini-2.5-flash-lite','gemini-2.0-flash'])];
+      autoModel=gemList[0];
     }else{
       const r=await fetch('https://api.groq.com/openai/v1/models',{headers:{Authorization:'Bearer '+CFG.key}});
       if(r.status===401||r.status===403)throw err('bad_key','Key not accepted');
@@ -605,6 +609,13 @@ async function pickModel(){
 }
 async function callAI(input,opts={},json=false){
   if(!CFG.key)throw err('no_key','No key');
+  const ac=new AbortController();const to=setTimeout(()=>ac.abort(),90000);
+  opts={...opts,signal:ac.signal};
+  try{return await callAI2(input,opts,json)}
+  catch(e){if(e.name==='AbortError')throw err('timeout','The AI took more than 90 seconds and was stopped. Try fewer passes or shorter text.');if(e.code)throw e;throw err('network','Couldn’t reach the AI: '+(e.message||e))}
+  finally{clearTimeout(to)}
+}
+async function callAI2(input,opts={},json=false){
   const model=await pickModel();const temp=json?0.2:1.1;
   let r;
   if(CFG.prov==='claude'){
@@ -623,9 +634,18 @@ async function callAI(input,opts={},json=false){
     for(const f of (opts.images||[]))parts.push({inline_data:{mime_type:f.type||'image/jpeg',data:await toB64(f)}});
     const body={contents:[{role:'user',parts}],generationConfig:{temperature:temp,...(json?{responseMimeType:'application/json'}:{})},
       safetySettings:['HARM_CATEGORY_HARASSMENT','HARM_CATEGORY_HATE_SPEECH','HARM_CATEGORY_SEXUALLY_EXPLICIT','HARM_CATEGORY_DANGEROUS_CONTENT'].map(c=>({category:c,threshold:'BLOCK_ONLY_HIGH'}))};
-    r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(CFG.key)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:opts.signal});
-    if(r.status===429)throw err('rate_limited','Free limit reached for now');
-    if(r.status===400||r.status===403){const t=await r.text();throw err(/API key|PERMISSION/i.test(t)?'bad_key':'failed',t.slice(0,200))}
+    const tries=[model,...(gemList.length?gemList:['gemini-2.5-flash','gemini-flash-latest','gemini-2.5-flash-lite','gemini-2.0-flash']).filter(m=>m!==model)].slice(0,5);
+    for(let i=0;i<tries.length;i++){
+      for(let rep=0;rep<2;rep++){
+        r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(tries[i])}:generateContent?key=${encodeURIComponent(CFG.key)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:opts.signal});
+        if(r.status!==503&&r.status!==500)break;
+        await new Promise(ok=>setTimeout(ok,1500));
+      }
+      if(r.ok){if(tries[i]!==model){autoModel=tries[i]}break}
+      if([503,500,404].includes(r.status)||(r.status===429&&i<tries.length-1)){if(typeof $==='function'&&$('st'))$('st').textContent='Google is busy, trying another model…';continue}
+      break;
+    }
+    if(r.status===503||r.status===500)throw err('busy','Google’s free servers are busy right now. Wait a minute and try again, or add a free Groq backup key in Settings.');
     if(!r.ok)throw err('failed','Error '+r.status);
     const j=await r.json();
     const text=((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('');
@@ -644,7 +664,7 @@ async function callAny(input,opts,json){
   try{OVR=null;autoModel=autoMain;const r=await callAI(input,opts,json);autoMain=autoModel;return r}
   catch(e){
     let k2='',p2='groq';try{k2=localStorage.getItem('hz_key2')||'';p2=localStorage.getItem('hz_prov2')||'groq'}catch(x){}
-    if(e.code!=='rate_limited'||!k2)throw e;
+    if(!['rate_limited','busy'].includes(e.code)||!k2)throw e;
     $('st').textContent='Main key hit its limit, switching to backup…';
     OVR={prov:p2,key:k2};autoModel=autoBackup;
     try{const o={...opts};if(p2==='groq')delete o.images;const r=await callAI(input,o,json);autoBackup=autoModel;return r}finally{OVR=null;autoModel=autoMain}
@@ -669,6 +689,24 @@ $('saveKey').onclick=async()=>{
   catch(e){$('st').textContent=e.code==='bad_key'?'That key wasn’t accepted. Check you copied all of it.':e.code==='rate_limited'?'Key works, but the free limit is used up for now.':'Couldn’t connect: '+e.message}
 };
 sample=CFG.key?makeSample():null;if(!sample)showSetup(true);
+
+// ---- Always-visible status bar with timer ----
+{
+  let t0=0,iv=null,last='';
+  const toast=$('toast');
+  const show=()=>{
+    const msg=$('st').textContent.trim();if(!msg){toast.style.display='none';return}
+    const isErr=/wrong|fail|couldn|not accepted|limit|stopped|problem|error|declin|took more/i.test(msg);
+    const working=busy||/…$/.test(msg);
+    if(working&&!iv){t0=Date.now();iv=setInterval(()=>{if(!busy&&!/…$/.test($('st').textContent)){clearInterval(iv);iv=null;show();return}toast.textContent=$('st').textContent+'  ('+Math.round((Date.now()-t0)/1000)+'s)'},1000)}
+    toast.textContent=msg+(working?'  ('+Math.round((Date.now()-(t0||Date.now()))/1000)+'s)':'');
+    toast.className=isErr?'err':'';toast.style.display='block';
+    if(!working&&!isErr){clearTimeout(show.h);show.h=setTimeout(()=>{if($('st').textContent.trim()===msg)toast.style.display='none'},6000)}
+  };
+  new MutationObserver(show).observe($('st'),{childList:true,characterData:true,subtree:true});
+  toast.onclick=()=>toast.style.display='none';
+}
+
 
 }
 </script>
