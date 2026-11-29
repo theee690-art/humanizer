@@ -55,6 +55,15 @@ select{font:16px "Instrument Sans";min-height:44px;padding:0 10px;border-radius:
 .ni{font:16px "Instrument Sans";min-height:44px;width:92px;padding:0 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
 #toast{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:50;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font:600 15px "Instrument Sans";box-shadow:0 6px 24px rgba(0,0,0,.35);display:none}
 #toast.err{background:var(--red);color:#fff}
+
+.simple .dial,.simple .bar,.simple .sig{display:none}
+#more{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
+#more>summary{font:600 15px "Instrument Sans";color:var(--mute);min-height:44px;display:flex;align-items:center}
+#goWrap{display:flex;justify-content:center;margin:4px 0;grid-column:1/-1;order:3}
+#wrap>section:first-child{order:1}#wrap>section:nth-child(2){order:2}
+@media(max-width:820px){#goWrap{order:2}#wrap>section:nth-child(2){order:3}}
+#goWrap .btn{min-height:56px;font-size:19px;padding:0 34px;width:min(100%,420px)}
+.saved{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:600;color:var(--ok)}
 .notes{color:var(--mute);font-size:14px;max-width:75ch}
 .notes h3{color:var(--ink);font:700 17px "Schibsted Grotesk";margin:18px 0 4px}
 details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
@@ -269,7 +278,7 @@ const STR={light:'Make light edits: fix the most robotic parts and keep most of 
 
 function styleBlock(){
   const s=($('styleS')&&$('styleS').value||'').trim();if(s.length<80)return '';
-  return `\nWRITING SAMPLES BY THE AUTHOR (their real, unedited writing):\n<<<\n${s.slice(0,6000)}\n>>>\n- This is the most important instruction: write the output exactly the way this author writes. Copy their vocabulary level, typical words and phrases, sentence length and rhythm, how they start sentences, their punctuation and capitalisation habits, and the kinds of grammar or spelling mistakes they usually make (at a similar rate). If their style conflicts with any rule above, follow their style.\n- Do NOT copy the content or topic of the samples, only the style.\n`;
+  return `\nWRITING SAMPLES BY THE AUTHOR (their real, unedited writing):\n<<<\n${s.slice(0,6000)}\n>>>\n- This is the most important instruction: write the output exactly the way this author writes. Copy their vocabulary level, typical words and phrases, sentence length and rhythm, how they start sentences, their punctuation and capitalisation habits, and the kinds of grammar or spelling mistakes they usually make (at a similar rate). If their style conflicts with any rule above, follow their style.\n- Also copy their FORMAT: how long their paragraphs are, how they open and close, how they lay out points (numbered points, short headings or dashes only if the samples use them), and how they introduce examples.\n- Do NOT copy the content or topic of the samples, only the style and format.\n`;
 }
 function ownBlock(){
   const o=($('own')&&$('own').value||'').trim();if(!o)return '';
@@ -551,7 +560,8 @@ $('img').addEventListener('change',async e=>{
   const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
   if(!f.type.startsWith('image/')){if(busy)return;busy=true;$('imgNote').textContent='Reading '+f.name+'…';try{const t=(await fileToText(f)).trim();if(mode==='write'){$('inp').value=($('inp').value.trim()+'\n\nMaterial:\n'+t).trim()}else{$('inp').value=t}refresh();$('imgNote').textContent='Text added from '+f.name+'.'}catch(err){$('imgNote').textContent=(err&&err.message)||'Couldn’t read that file.'}finally{busy=false}return}
   if(!sample){$('imgNote').textContent='Add your free key in Settings first.';return}
-  if(!(await canImg())){$('imgNote').textContent='Images need Claude API or Gemini (Settings).';return}
+  if(mode!=='write'&&!(await canImg())){if(busy)return;busy=true;$('imgNote').textContent='Reading the image…';try{$('inp').value=(await fileToText(f)).trim();refresh();$('imgNote').textContent='Text pulled from the image.'}catch(err){$('imgNote').textContent=err.message}finally{busy=false}return}
+  if(!(await canImg())){$('imgNote').textContent='Pictures need a Gemini key in Settings.';return}
   if(mode==='write'){imgs=[f];$('imgNote').textContent='Image attached to the task: '+f.name+' (tap Image again to replace)';return}
   if(busy)return;busy=true;$('imgNote').textContent='Reading the image…';
   try{
@@ -701,9 +711,11 @@ function loadLib(src,test){return test()?Promise.resolve():new Promise((ok,no)=>
 async function fileToText(f){
   const n=(f.name||'').toLowerCase();
   if(f.type.startsWith('image/')){
-    if(!sample||!(await sample.limits()).images)throw new Error('Reading images needs the AI with image support.');
-    const r=await sample('Transcribe all the text in this image exactly as written, including spelling mistakes and handwriting quirks. Keep paragraphs. Output only the text.',{images:[f],cache:false,modelTier:'quick'});
-    return strip(r.text||'');
+    let k1='',p1='gemini',k2='',p2='groq';
+    try{k1=localStorage.getItem('hz_key')||'';p1=localStorage.getItem('hz_prov')||'gemini';k2=localStorage.getItem('hz_key2')||'';p2=localStorage.getItem('hz_prov2')||'groq'}catch(e){}
+    const pick=(p1!=='groq'&&k1)?[p1,k1]:(p2!=='groq'&&k2)?[p2,k2]:null;
+    if(!pick)throw new Error('Reading pictures needs a free Gemini key. Open Settings and put your Gemini key in the main or backup slot (Groq can’t read pictures).');
+    return await viaProv(pick[0],pick[1],'Transcribe all the text in this image exactly as written, including spelling mistakes and handwriting quirks. Keep paragraphs. Output only the text.',{images:[f]});
   }
   if(n.endsWith('.txt')||n.endsWith('.md')||f.type.startsWith('text/'))return await f.text();
   if(n.endsWith('.docx')){
@@ -869,6 +881,43 @@ sample=CFG.key?makeSample():null;if(!sample)showSetup(true);
   toast.onclick=()=>toast.style.display='none';
 }
 
+
+
+// ---- Simple layout ----
+{
+  const q=id=>document.getElementById(id);
+  document.body.classList.add('simple');
+  const main=document.querySelector('main');
+  const h1=main.querySelector('h1');h1.firstChild.textContent='Write like me ';const sp=h1.querySelector('span');if(sp)sp.remove();
+  const sub=main.querySelector('p.sub');if(sub)sub.textContent='1. Add your own writing once. 2. Paste the text. 3. Tap the button. It rewrites it the way you write.';
+  const grid=q('wrap'),style=q('styleCard');
+  // Step 1: your writing, above the text
+  grid.parentNode.insertBefore(style,grid);
+  style.querySelector('h2 span').firstChild.textContent='1. Your writing (once) ';
+  // Step 2 titles
+  q('inTitle').textContent='2. Text to change';
+  const outH=q('out').parentNode.querySelector('h2');if(outH)outH.firstChild.textContent='Result ';
+  // Big button
+  const go=q('go'),gw=document.createElement('div');gw.id='goWrap';grid.appendChild(gw);gw.appendChild(go);
+  const relabel=()=>{if(mode!=='write'&&mode!=='code')go.textContent='3. Make it sound like me'};relabel();
+  // Everything else into "More options"
+  const more=document.createElement('details');more.id='more';more.innerHTML='<summary>More options</summary>';
+  const st=q('st');
+  main.appendChild(more);
+  const ctrl=go&&q('tone')?q('tone').closest('.row'):null;
+  [document.querySelector('.tabs'),ctrl,q('speakCard'),q('ownCard'),q('gz')].forEach(el=>{if(el)more.appendChild(el)});
+  grid.after(st);
+  // Collapse saved writing samples
+  const ta=q('styleS'),bar=document.createElement('div');bar.className='saved';style.appendChild(bar);
+  const sync=()=>{const n=(ta.value.match(/\S+/g)||[]).length;
+    if(n>=40&&!style.dataset.open){ta.style.display='none';bar.style.display='flex';bar.innerHTML='';const s=document.createElement('span');s.textContent='✓ Your writing is saved ('+n+' words)';const b=document.createElement('button');b.className='btn alt sm';b.textContent='Change';b.onclick=()=>{style.dataset.open='1';sync()};bar.append(s,b)}
+    else{ta.style.display='';bar.style.display='none'}};
+  ta.addEventListener('blur',()=>{delete style.dataset.open;sync()});
+  new MutationObserver(sync).observe(q('st'),{childList:true,subtree:true,characterData:true});
+  setTimeout(sync,50);
+  // keep labels after mode switches
+  document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>setTimeout(()=>{if(mode==='text'){q('inTitle').textContent='2. Text to change';relabel()}},0)));
+}
 
 }
 </script>
