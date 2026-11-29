@@ -145,12 +145,13 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:var(--ink);m
       <label class="sel">Detector
         <select id="gzName"><option>GPTZero</option><option>ZeroGPT</option><option>Quillbot</option><option>Copyleaks</option><option>Turnitin</option><option>Other</option></select>
       </label>
-      <label class="sel">AI %<input id="gzPct" type="number" min="0" max="100" inputmode="numeric" placeholder="5" class="ni"></label>
-      <label class="sel">Mixed %<input id="gzMix" type="number" min="0" max="100" inputmode="numeric" placeholder="95" class="ni"></label>
-      <label class="sel">Human %<input id="gzHum" type="number" min="0" max="100" inputmode="numeric" placeholder="0" class="ni"></label>
+      <label class="sel">AI %<input id="gzPct" type="number" min="0" max="100" inputmode="numeric" placeholder="?" class="ni"></label>
+      <label class="sel">Mixed %<input id="gzMix" type="number" min="0" max="100" inputmode="numeric" placeholder="?" class="ni"></label>
+      <label class="sel">Human %<input id="gzHum" type="number" min="0" max="100" inputmode="numeric" placeholder="?" class="ni"></label>
     </div>
     <textarea id="gzSent" style="min-height:110px" placeholder="Paste the sentences the detector highlighted (optional, but it helps a lot)"></textarea>
     <div class="row"><button class="btn" id="gzFix">Make it read Human</button></div>
+    <p class="status" id="gzSt" style="font-weight:600;min-height:1.2em"></p>
     <div class="dial"><span class="num" id="gzLast">–</span><span class="verdict" id="gzLbl">Last real detector: Human score</span></div>
     <ul class="hist" id="gzHist" style="list-style:none;margin:0;padding:0;font-size:14px;color:var(--mute)"></ul>
   </section>
@@ -459,7 +460,8 @@ async function gzFix(){
   if(busy)return;
   const num=id=>$(id).value===''?null:Math.max(0,Math.min(100,Math.round(+$(id).value)));
   let pct=num('gzPct'),mix=num('gzMix'),hum=num('gzHum');
-  if(pct==null&&hum==null){$('st').textContent='Enter the scores the detector gave.';return}
+  if(pct==null&&hum==null&&mix==null){$('st').textContent='Type the numbers GPTZero gave you into the AI %, Mixed % and Human % boxes first.';['gzPct','gzMix','gzHum'].forEach(id=>{$(id).style.outline='2px solid #ff5a3c'});$('gzPct').focus();return}
+  ['gzPct','gzMix','gzHum'].forEach(id=>{$(id).style.outline=''});
   pct=pct??0;if(hum==null)hum=Math.max(0,100-pct-(mix||0));
   const name=$('gzName').value;
   hist.unshift({name,pct,mix,hum,when:new Date().toLocaleString([], {dateStyle:'short',timeStyle:'short'})});hist=hist.slice(0,20);
@@ -495,6 +497,8 @@ async function gzFix(){
   finally{busy=false;$('go').disabled=$('deep').disabled=$('gzFix').disabled=false}
 }
 $('gzFix').onclick=gzFix;
+// show every status message right under the button too
+new MutationObserver(()=>{$('gzSt').textContent=$('st').textContent}).observe($('st'),{childList:true,characterData:true,subtree:true});
 
 // ---- Images ----
 let imgs=[];
