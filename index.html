@@ -109,6 +109,18 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:var(--ink);m
     </section>
   </div>
 
+  <section class="card" style="margin-top:14px" id="speakCard">
+    <h2>Speak mode <span style="font:500 13px 'Instrument Sans';color:var(--mute)">lowest AI score: your own words, spoken</span></h2>
+    <p class="sub" style="margin:0">1. Paste the AI text above and tap <b>Make speaking notes</b>. 2. Tap in the box below, tap the 🎤 on your keyboard, and explain each note out loud like you're telling a friend. 3. Tap <b>Tidy punctuation</b>. Your words stay exactly yours.</p>
+    <div class="row"><button class="btn alt" id="notesBtn">Make speaking notes</button></div>
+    <div class="out" id="notesOut" style="min-height:0;max-height:260px;display:none"></div>
+    <textarea id="spoken" style="min-height:160px" placeholder="Tap here, then the 🎤 on your keyboard, and talk. Say it your way, in your order, with your own examples."></textarea>
+    <div class="row"><button class="btn" id="tidyBtn">Tidy punctuation</button><button class="btn alt" id="asisBtn">Use as-is</button></div>
+  </section>
+  <section class="card" style="margin-top:14px" id="ownCard">
+    <h2>Your own words <span style="font:500 13px 'Instrument Sans';color:var(--mute)">optional, but it lowers the score the most</span></h2>
+    <textarea id="own" style="min-height:96px" placeholder="Type 1–3 sentences yourself, the way you'd normally write. A real detail, opinion or example. Typos are fine. They'll be kept exactly as written, and the rest will copy your style."></textarea>
+  </section>
   <div class="row" style="margin-top:14px">
     <label class="sel" id="toneWrap">Tone
       <select id="tone">
@@ -132,6 +144,9 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:var(--ink);m
     </label>
     <label class="sel" id="slipWrap">Human slips
       <select id="slips"><option value="0">Off</option><option value="1" selected>Light</option><option value="2">Strong</option></select>
+    </label>
+    <label class="sel">Mode
+      <select id="deepMode"><option value="0">Normal</option><option value="1" selected>Deep (multi-AI, slower)</option></select>
     </label>
     <label class="sel">AI check each pass
       <select id="judgeOn"><option value="0" selected>Off (saves free limit)</option><option value="1">On</option></select>
@@ -166,7 +181,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let mode='text', sample=null, busy=false, lastOut='';
 
-const PHRASES=["delve","delves","delving","in today's fast-paced","in today's world","in today's digital","it's important to note","it is important to note","it's worth noting","it is worth noting","moreover","furthermore","additionally","in conclusion","in summary","to summarize","overall,","ultimately","tapestry","landscape","navigate","navigating","seamless","seamlessly","leverage","leveraging","robust","crucial","pivotal","foster","fostering","elevate","unlock","unleash","embark","realm","testament","vibrant","comprehensive","streamline","game-changer","game changer","whether you're","dive into","let's dive","deep dive","plays a vital role","plays a crucial role","a wide range of","a myriad of","myriad","in the realm of","cutting-edge","harness","empower","empowering","meticulous","meticulously","intricate","holistic","paramount","nuanced","bustling","boasts","revolutionize","transformative","stands as","serves as a","not only","when it comes to","at its core","in essence","a testament to","ever-evolving","resonate","underscore","underscores","showcasing","notably","embrace"];
+const PHRASES=["certainly","absolutely!","great question","here's a breakdown","here is a breakdown","key points","key considerations","i hope this helps","let me know if","feel free to","as an ai","in today's","ever-changing","game changer","unlock the","dive deeper","a deep dive","it's important to remember","keep in mind","navigating the","genuinely","that said","worth noting","here's the thing","the key is","the real","in short","the bottom line","ultimately,","it's not just","not just about","rather than","in other words","the reality is","importantly,","crucially","nuance","straightforward","thoughtful","a solid","clear-eyed","key takeaway","at the end of the day","this matters because","what matters","think of it as","in practice","to be clear","fundamentally","essentially","arguably","delve","delves","delving","in today's fast-paced","in today's world","in today's digital","it's important to note","it is important to note","it's worth noting","it is worth noting","moreover","furthermore","additionally","in conclusion","in summary","to summarize","overall,","ultimately","tapestry","landscape","navigate","navigating","seamless","seamlessly","leverage","leveraging","robust","crucial","pivotal","foster","fostering","elevate","unlock","unleash","embark","realm","testament","vibrant","comprehensive","streamline","game-changer","game changer","whether you're","dive into","let's dive","deep dive","plays a vital role","plays a crucial role","a wide range of","a myriad of","myriad","in the realm of","cutting-edge","harness","empower","empowering","meticulous","meticulously","intricate","holistic","paramount","nuanced","bustling","boasts","revolutionize","transformative","stands as","serves as a","not only","when it comes to","at its core","in essence","a testament to","ever-evolving","resonate","underscore","underscores","showcasing","notably","embrace"];
 const PH_RE=new RegExp('(?<![\\p{L}])('+PHRASES.map(p=>p.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).sort((a,b)=>b.length-a.length).join('|')+')(?![\\p{L}])','giu');
 const TRANS=/^(moreover|furthermore|additionally|however|overall|in addition|ultimately|firstly|secondly|thirdly|lastly|finally|in conclusion|notably|importantly|consequently|therefore|thus|as a result)\b/i;
 
@@ -237,7 +252,7 @@ function render(i,r){
   if(!r||r.score==null){n.textContent='–';v.textContent=r?r.note:'AI score';v.className='verdict';b.style.width='0';s.innerHTML='';return}
   n.textContent=r.score+'%';
   const c=r.score>=60?'hi':r.score>=35?'mid':'lo';
-  v.textContent=r.score>=60?'Likely AI':r.score>=35?'Mixed':'Reads human';
+  v.textContent=(r.score>=60?'Likely AI':r.score>=35?'Mixed':'Reads human')+' (rough guess, GPTZero decides)';
   v.className='verdict '+c;n.className='num '+c;
   b.style.width=r.score+'%';b.style.background=`var(--${c==='hi'?'red':c==='mid'?'blue':'ok'})`;
   s.innerHTML=r.sig.filter(x=>x.w).map(x=>{const cl=x.v>0.6?'hi':x.v>0.3?'mid':'lo';return`<li><span>${esc(x.k)}</span><b class="${cl}">${esc(x.d)}</b></li>`}).join('');
@@ -248,7 +263,13 @@ function showOut(t){lastOut=t;$('out').textContent=t;$('copy').disabled=!t;docum
 const TONES={raw:'a plain, unedited first draft typed by an ordinary person in one go: simple words, straightforward sentences, a bit clunky in places, nothing clever',natural:'natural and conversational, like a thoughtful person explaining something',casual:'casual and chatty, relaxed, like a message to a friend',professional:'professional but human, like a capable person writing a work email, not a press release',student:'like a real university student writing: clear, a little uneven, plain vocabulary, occasional hedging',sms:'punchy marketing / SMS copy with urgency, short lines, direct calls to action'};
 const STR={light:'Make light edits: fix the most robotic parts and keep most of the wording.',medium:'Rewrite most sentences in fresh wording while keeping all meaning.',strong:'Fully rewrite from scratch in your own words, restructuring sentences and paragraphs, while keeping every point.'};
 
-function textRules(){return `- The #1 goal: it must NOT read as "AI-polished". Detectors flag text that is too smooth, too clever, or full of humanizer tricks. Write the way a normal person actually writes when they're not trying to impress anyone.
+function ownBlock(){
+  const o=($('own')&&$('own').value||'').trim();if(!o)return '';
+  return `\nThe author wrote these sentences themselves:\n<<<\n${o}\n>>>\n- Include every one of these sentences EXACTLY as written (same words, spelling and punctuation, even mistakes), placed where they fit naturally.\n- Write everything else in the same voice as these sentences: same vocabulary level, sentence length, punctuation habits and quirks. They are the style guide; the result should read as if this same person wrote all of it.\n`;
+}
+function textRules(){return `- The input was written by an AI (ChatGPT, Claude, Gemini, Copilot or similar). Remove every AI habit completely, including ChatGPT's (delve, tapestry, landscape, "In today's world", "In conclusion", "Overall,", "plays a crucial role", em dashes), Gemini's ("Here's a breakdown", "Key points", headings) and Claude's: no "It's not X, it's Y" / "not just X but Y" contrasts, no "That said,", "Here's the thing", "The key is", "genuinely", "worth noting", "In short", no colon-led reveals ("The result: ..."), no balanced pros-and-cons framing, no neat closing line that sums everything up, no hedged both-sides tone.
+- Never use markdown: no **bold**, no # headings, no bullet or numbered lists. Turn any lists into ordinary sentences and paragraphs the way a person would just write it out.
+- The #1 goal: it must NOT read as "AI-polished". Detectors flag text that is too smooth, too clever, or full of humanizer tricks. Write the way a normal person actually writes when they're not trying to impress anyone.
 - NO figurative language, metaphors, vivid images or witty lines (not "dusty weights in the corner", not "life happens in front of a screen").
 - NO stock humanizer tricks: no "sure,", "honestly,", "let's be real", "here's the thing", "(which helps more than you'd think)", "kind of", "pretty much", no rhetorical questions, no cute parenthetical asides, no starting sentences with "And" or "But" for effect.
 - Plain, common vocabulary. Repeat a simple word instead of hunting for a synonym. Say things a little bluntly or awkwardly the way people do.
@@ -264,7 +285,7 @@ function textPrompt(src,flags,isRefine){
 Tone: ${TONES[$('tone').value]}.
 ${STR[$('str').value]}
 Rules:
-${textRules()}
+${textRules()}${ownBlock()}
 - Keep every fact, number, name and the original meaning. Do not invent facts, quotes or experiences.
 - Keep the same language as the input${'' } and roughly the same length.
 ${flags.length?'- The previous version was still flagged for: '+flags.join('; ')+'. Fix these especially.':''}
@@ -296,6 +317,16 @@ const strip=t=>t.replace(/^\s*(here(?:'s| is)[^\n]*?(?:rewrit|version|humaniz)[^
 // Local clean-up: swap leftover AI words for plain ones, kill dashes and stiff openers
 const SWAP={delve:'dig',delves:'digs',delving:'digging',moreover:'also',furthermore:'also',additionally:'also',utilize:'use',utilise:'use',leverage:'use',leveraging:'using',robust:'solid',crucial:'key',pivotal:'big',foster:'build',fostering:'building',elevate:'lift',unlock:'get',embark:'start',realm:'world',vibrant:'lively',comprehensive:'full',seamless:'smooth',seamlessly:'smoothly',streamline:'simplify',myriad:'lots of',meticulous:'careful',meticulously:'carefully',intricate:'detailed',holistic:'whole',paramount:'key',transformative:'big',showcasing:'showing',underscores:'shows',underscore:'show',empower:'help',empowering:'helping',harness:'use',bustling:'busy',boasts:'has',tapestry:'mix',landscape:'scene',navigate:'handle',navigating:'handling',notably:'',embrace:'take on',resonate:'click'};
 function cleanText(t){
+  const own=(($('own')&&$('own').value)||'').split(/(?<=[.!?])\s+|\n+/).map(s=>s.trim()).filter(s=>s.length>8);const keep=[];
+  own.forEach((s,i)=>{if(t.includes(s)){t=t.split(s).join('\u0000'+i+'\u0000');keep[i]=s}});
+  const out=cleanText0(t);return out.replace(/\u0000(\d+)\u0000/g,(m,i)=>keep[+i]);
+}
+function stripChat(t){return t.replace(/^\s*(sure|certainly|absolutely|of course|great question|here(?:'s| is))[^\n]{0,120}?(:|!)\s*\n+/i,'').replace(/\n+\s*(i hope this helps|let me know if|feel free to|would you like me to|if you'd like|want me to)[^\n]*\s*$/i,'').trim()}
+function stripMd(t){return t.replace(/\*\*([^*]+)\*\*/g,'$1').replace(/__([^_]+)__/g,'$1').replace(/^#{1,6}\s*/gm,'').replace(/^\s*[-*•]\s+/gm,'').replace(/^\s*\d+[.)]\s+/gm,'').replace(/`([^`]+)`/g,'$1')}
+function cleanText0(t){
+  t=stripMd(stripChat(t));
+  t=t.replace(/(^|[.!?]\s+)(That said|Here's the thing|In short|The bottom line is|To be clear|Importantly|Crucially|Essentially|Fundamentally),\s*(\p{L})/gu,(m,a,b,c)=>a+c.toUpperCase());
+  t=t.replace(/\bgenuinely\s+/gi,'');
   t=t.replace(/\s*[—–]\s*/g,', ').replace(/ - /g,', ');
   t=t.replace(/(^|[.!?]\s+|\n)(In conclusion|In summary|To summarize|Overall|Ultimately|Moreover|Furthermore|Additionally|Notably),\s*(\p{L})/gu,(m,a,b,c)=>a+c.toUpperCase());
   t=t.replace(/\b(it is|it's) (important|worth) (to note|noting) that\s*/gi,'');
@@ -327,7 +358,7 @@ function notesPrompt(notes,len){
 Tone: ${TONES[$('tone').value]}.
 Length: about ${len} words.
 Change the order of points if a person would. You can merge or skip minor points. Give some points one quick line and spend more on one or two. Don't add new facts, numbers or quotes.
-${textRules()}
+${textRules()}${ownBlock()}
 Output ONLY the text.
 
 Notes:
@@ -336,6 +367,7 @@ ${notes}`;
 // Small human slips added in code (typos, missing apostrophes, lowercase starts)
 function addSlips(t,level){
   if(!+level)return t;
+  const own=(($('own')&&$('own').value)||'').trim();if(own&&own.length>20)return t;
   const rate=level==2?0.035:0.015;let seed=t.length;const rnd=()=>{seed=(seed*9301+49297)%233280;return seed/233280};
   return t.replace(/\b([A-Za-z][a-z']{2,})\b/g,(w,_,off)=>{
     if(rnd()>rate)return w;
@@ -348,7 +380,7 @@ function addSlips(t,level){
   }).replace(/([.!?]) ([A-Z])(?=[a-z])/g,(m,a,b)=>rnd()<rate*3?a+' '+b.toLowerCase():m);
 }
 async function humanize(){
-  if(busy)return;const src=$('inp').value.trim();if(!src){$('st').textContent='Paste something first.';return}
+  if(busy)return;let src=$('inp').value.trim();if(mode==='text')src=stripMd(stripChat(src));if(!src){$('st').textContent='Paste something first.';return}
   if(!sample){$('st').textContent='Add your free key in Settings first. The AI score still works.';return}
   busy=true;$('go').disabled=$('deep').disabled=true;
   const r0=score(src);render(0,r0);
@@ -440,7 +472,7 @@ def calculate_total_sales_for_each_club(input_file_path):
 function setMode(m){
   mode=m;imgs=[];$('imgNote').textContent='';$('mText').setAttribute('aria-pressed',m==='text');$('mCode').setAttribute('aria-pressed',m==='code');$('mWrite').setAttribute('aria-pressed',m==='write');
   $('inTitle').textContent=m==='write'?'Task':'Original';$('inp').placeholder=m==='write'?'Describe what to write, e.g. a 500-word essay on how social media affects sleep, for a first-year business course':'Paste text or code here…';$('go').textContent=m==='write'?'Write it':'Humanize';
-  $('wrap').classList.toggle('code',m==='code');$('toneWrap').style.display=$('slipWrap').style.display=m==='code'?'none':'';
+  $('wrap').classList.toggle('code',m==='code');$('ownCard').style.display=$('speakCard').style.display=m==='code'?'none':'';$('toneWrap').style.display=$('slipWrap').style.display=m==='code'?'none':'';
   showOut('');render(1,null);refresh();
 }
 let tmr;function refresh(){clearTimeout(tmr);tmr=setTimeout(()=>{const t=$('inp').value;render(0,mode!=='write'&&t.trim()?score(t):null);try{localStorage.setItem('hz_'+mode,t)}catch(e){}},250)}
@@ -448,6 +480,8 @@ let tmr;function refresh(){clearTimeout(tmr);tmr=setTimeout(()=>{const t=$('inp'
 $('mText').onclick=()=>{setMode('text');try{$('inp').value=localStorage.getItem('hz_text')||''}catch(e){}refresh()};
 $('mCode').onclick=()=>{setMode('code');try{$('inp').value=localStorage.getItem('hz_code')||''}catch(e){}refresh()};
 $('inp').addEventListener('input',refresh);
+try{$('own').value=localStorage.getItem('hz_own')||''}catch(e){}
+$('own').addEventListener('input',()=>{try{localStorage.setItem('hz_own',$('own').value)}catch(e){}});
 $('sample').onclick=()=>{$('inp').value=mode==='write'?SAMPLE_TASK:SAMPLES[mode];refresh()};
 $('mWrite').onclick=()=>{setMode('write');try{$('inp').value=localStorage.getItem('hz_write')||''}catch(e){}refresh()};
 
@@ -523,7 +557,7 @@ function writePrompt(task){
 Task: ${task}
 Tone: ${TONES[$('tone').value]}.
 If the task gives a length, match it. Use real, checkable facts only; don't invent statistics, quotes or sources. If an image is attached, use it as part of the task.
-${textRules()}
+${textRules()}${ownBlock()}
 - Don't announce what you're doing, no "Here is…", no headings unless the task clearly needs them, no bullet lists unless asked.
 Output ONLY the finished text.`;
 }
@@ -577,7 +611,80 @@ async function saveAs(k){
 }
 document.querySelectorAll('.dl').forEach(b=>b.onclick=()=>saveAs(b.dataset.k));
 dls={save:async({filename,data})=>{const u=URL.createObjectURL(data);const a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}};
-$('go').onclick=()=>mode==='write'?generate():humanize();$('deep').onclick=deep;
+
+// ---- Speak mode ----
+try{$('spoken').value=localStorage.getItem('hz_spoken')||''}catch(e){}
+$('spoken').addEventListener('input',()=>{try{localStorage.setItem('hz_spoken',$('spoken').value)}catch(e){}});
+$('notesBtn').onclick=async()=>{
+  const src=$('inp').value.trim();if(!src){$('st').textContent='Paste the AI text in Original first.';return}
+  if(!sample){$('st').textContent='The AI isn’t available here. You can still speak from the original text.';return}
+  if(busy)return;busy=true;$('st').textContent='Making speaking notes…';
+  try{
+    const q=`Turn this text into short speaking notes for a student who will explain it out loud in their own words. One point per line, starting with "• ", 3-8 words each, keywords only, no full sentences, keep names/numbers/references. Same language as the text. Output only the notes.\n\n"""\n${stripMd(stripChat(src))}\n"""`;
+    const r=await sample(q,{cache:false,modelTier:'quick'});
+    $('notesOut').textContent=strip(r.text||'');$('notesOut').style.display='block';$('st').textContent='Notes ready. Now tap the box below and use the keyboard 🎤.';
+  }catch(e){$('st').textContent=(e&&e.message)||'Couldn’t make notes.'}finally{busy=false}
+};
+$('asisBtn').onclick=()=>{const t=$('spoken').value.trim();if(!t){$('st').textContent='Say or type something first.';return}showOut(t);render(1,scoreText(t));$('st').textContent='Your own words are in the Humanized box. Copy and check on GPTZero.'};
+$('tidyBtn').onclick=async()=>{
+  const t=$('spoken').value.trim();if(!t){$('st').textContent='Say or type something first.';return}
+  if(!sample){$('asisBtn').click();return}
+  if(busy)return;busy=true;$('st').textContent='Tidying punctuation…';
+  try{
+    const q=`This was dictated by a person speaking. Fix ONLY punctuation, capital letters, paragraph breaks, and words the speech-to-text clearly misheard. Remove filler sounds like "um", "uh", "like," only when they are pure filler. Do NOT change, add, reorder, upgrade or "improve" any other words. Keep their grammar, repetition and casual phrasing exactly. Output only the text.\n\n"""\n${t}\n"""`;
+    const r=await sample(q,{cache:false,modelTier:'quick'});
+    let out=strip(r.text||'');
+    // safety: if the AI changed too much, keep the original
+    const w=s=>s.toLowerCase().match(/[\p{L}']+/gu)||[];const a=new Set(w(t)),b=w(out);
+    const newWords=b.filter(x=>!a.has(x)).length;
+    if(b.length&&newWords/b.length>0.12){out=t;$('st').textContent='Kept your exact words (the tidy-up tried to change too much).'}
+    else $('st').textContent='Done. Your own words are in the Humanized box. Copy and check on GPTZero.';
+    showOut(out);render(1,scoreText(out));
+  }catch(e){$('st').textContent=(e&&e.message)||'Couldn’t tidy it. Use “Use as-is” instead.'}finally{busy=false}
+};
+
+// ---- Deep mode: rewrite through different AIs in a row ----
+async function viaProv(pv,key,prompt,opts={}){
+  const saved=autoModel;OVR={prov:pv,key};autoModel='';
+  try{
+    for(let attempt=0;attempt<2;attempt++){
+      try{return strip((await callAI(prompt,opts,false)).text||'')}
+      catch(e){if(attempt===0&&['rate_limited','busy'].includes(e.code)){for(let s=35;s>0;s--){$('st').textContent=`Free limit hit (${pv}). Retrying in ${s}s…`;await new Promise(ok=>setTimeout(ok,1000))}continue}throw e}
+    }
+  }finally{OVR=null;autoModel=saved}
+}
+function paraPrompt(t){return `Rewrite this text the way a different ordinary person would explain the same thing in their own words. Keep every fact, name, number and reference. Change sentence structure, order and word choice where it feels natural. Don't make it fancier.
+${textRules()}${ownBlock()}
+Output ONLY the rewritten text.
+
+"""
+${t}
+"""`}
+async function deepRun(){
+  let src=stripMd(stripChat($('inp').value.trim()));if(!src){$('st').textContent='Paste something first.';return}
+  if(!sample){$('st').textContent='Add your free key in Settings first.';return}
+  let k1='',p1='gemini',k2='',p2='groq';
+  try{k1=localStorage.getItem('hz_key')||'';p1=localStorage.getItem('hz_prov')||'gemini';k2=localStorage.getItem('hz_key2')||'';p2=localStorage.getItem('hz_prov2')||'groq'}catch(e){}
+  const second=k2?[p2,k2]:[p1,k1];
+  busy=true;$('go').disabled=$('deep').disabled=true;render(0,scoreText(src));
+  try{
+    const len=(src.match(/\S+/g)||[]).length;
+    $('st').textContent='Deep 1/4: breaking it into notes…';
+    const notes=await viaProv(p1,k1,`Turn this text into short, blunt notes: just the facts, claims, names, numbers and references, one per line, 2-8 words each, no full sentences, no original phrasing. Drop generic filler. Same language. Output only the notes.\n\n"""\n${src}\n"""`);
+    $('st').textContent='Deep 2/4: writing it fresh from notes…';
+    let t=cleanText(await viaProv(p1,k1,notesPrompt(notes,len)));showOut(t);
+    $('st').textContent=`Deep 3/4: second AI (${second[0]}) rewriting it…`;
+    t=cleanText(await viaProv(second[0],second[1],paraPrompt(t)));showOut(t);
+    $('st').textContent='Deep 4/4: final roughen pass…';
+    const r1=scoreText(t);
+    t=cleanText(await viaProv(p1,k1,textPrompt(t,r1.flags||[],true)));
+    t=addSlips(t,$('slips').value);showOut(t);
+    const r=scoreText(t);render(1,r);
+    $('st').textContent=`Done (Deep mode${k2?'':' — add a Groq backup key in Settings for a stronger mix'}). Copy it and check on GPTZero.`;
+  }catch(e){const c=e&&e.code;$('st').textContent=(c==='bad_key'||c==='no_key')?'Key problem. Check it in Settings.':(e&&e.message)||'Something went wrong.'}
+  finally{busy=false;$('go').disabled=$('deep').disabled=false}
+}
+$('go').onclick=()=>mode==='write'?generate():(mode==='text'&&$('deepMode').value==='1'?deepRun():humanize());$('deep').onclick=deep;
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(lastOut);$('copy').textContent='Copied'}catch(e){$('copy').textContent='Select & copy'}setTimeout(()=>$('copy').textContent='Copy',1500)};
 
 try{$('inp').value=localStorage.getItem('hz_text')||SAMPLES.text}catch(e){$('inp').value=SAMPLES.text}
