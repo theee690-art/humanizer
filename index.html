@@ -128,10 +128,13 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:var(--ink);m
       </select>
     </label>
     <label class="sel">Max passes
-      <select id="passes"><option>1</option><option>2</option><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+      <select id="passes"><option>1</option><option>2</option><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select>
     </label>
     <label class="sel" id="slipWrap">Human slips
       <select id="slips"><option value="0">Off</option><option value="1" selected>Light</option><option value="2">Strong</option></select>
+    </label>
+    <label class="sel">AI check each pass
+      <select id="judgeOn"><option value="0" selected>Off (saves free limit)</option><option value="1">On</option></select>
     </label>
     <button class="btn" id="go">Humanize</button>
     <button class="btn alt" id="deep">Deep AI check</button>
@@ -145,13 +148,12 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:var(--ink);m
       <label class="sel">Detector
         <select id="gzName"><option>GPTZero</option><option>ZeroGPT</option><option>Quillbot</option><option>Copyleaks</option><option>Turnitin</option><option>Other</option></select>
       </label>
-      <label class="sel">AI %<input id="gzPct" type="number" min="0" max="100" inputmode="numeric" placeholder="?" class="ni"></label>
-      <label class="sel">Mixed %<input id="gzMix" type="number" min="0" max="100" inputmode="numeric" placeholder="?" class="ni"></label>
-      <label class="sel">Human %<input id="gzHum" type="number" min="0" max="100" inputmode="numeric" placeholder="?" class="ni"></label>
+      <label class="sel">AI %<input id="gzPct" type="number" min="0" max="100" inputmode="numeric" placeholder="5" class="ni"></label>
+      <label class="sel">Mixed %<input id="gzMix" type="number" min="0" max="100" inputmode="numeric" placeholder="95" class="ni"></label>
+      <label class="sel">Human %<input id="gzHum" type="number" min="0" max="100" inputmode="numeric" placeholder="0" class="ni"></label>
     </div>
     <textarea id="gzSent" style="min-height:110px" placeholder="Paste the sentences the detector highlighted (optional, but it helps a lot)"></textarea>
     <div class="row"><button class="btn" id="gzFix">Make it read Human</button></div>
-    <p class="status" id="gzSt" style="font-weight:600;min-height:1.2em"></p>
     <div class="dial"><span class="num" id="gzLast">–</span><span class="verdict" id="gzLbl">Last real detector: Human score</span></div>
     <ul class="hist" id="gzHist" style="list-style:none;margin:0;padding:0;font-size:14px;color:var(--mute)"></ul>
   </section>
@@ -304,7 +306,8 @@ function cleanText(t){
 }
 
 // Sentence-level judge, like GPTZero's highlighted sentences
-async function judge(t){
+async function judge(t,force){
+  if(!force&&$('judgeOn').value!=='1')return null;
   const q=`You are a strict AI-text detector like GPTZero. Score how machine-generated this ${mode==="code"?"code":"text"} reads, based on perplexity (predictable word choice) and burstiness (uniform rhythm). Like GPTZero's 'AI-polished' category, also count as AI anything that reads too smooth or clever: metaphors, witty asides, parentheticals, 'sure,'/'honestly,' style humanizer tricks, neat balanced structure. Only plain, slightly clunky, ordinary writing scores low. Reply JSON only: {"ai_percent":0-100,"worst":["exact sentence or line copied from the text"],"fix":["very short instruction"]}. Up to 5 worst, up to 3 fixes.\n\n"""\n${t}\n"""`;
   try{
     let v;
@@ -460,8 +463,7 @@ async function gzFix(){
   if(busy)return;
   const num=id=>$(id).value===''?null:Math.max(0,Math.min(100,Math.round(+$(id).value)));
   let pct=num('gzPct'),mix=num('gzMix'),hum=num('gzHum');
-  if(pct==null&&hum==null&&mix==null){$('st').textContent='Type the numbers GPTZero gave you into the AI %, Mixed % and Human % boxes first.';['gzPct','gzMix','gzHum'].forEach(id=>{$(id).style.outline='2px solid #ff5a3c'});$('gzPct').focus();return}
-  ['gzPct','gzMix','gzHum'].forEach(id=>{$(id).style.outline=''});
+  if(pct==null&&hum==null){$('st').textContent='Enter the scores the detector gave.';return}
   pct=pct??0;if(hum==null)hum=Math.max(0,100-pct-(mix||0));
   const name=$('gzName').value;
   hist.unshift({name,pct,mix,hum,when:new Date().toLocaleString([], {dateStyle:'short',timeStyle:'short'})});hist=hist.slice(0,20);
@@ -497,8 +499,6 @@ async function gzFix(){
   finally{busy=false;$('go').disabled=$('deep').disabled=$('gzFix').disabled=false}
 }
 $('gzFix').onclick=gzFix;
-// show every status message right under the button too
-new MutationObserver(()=>{$('gzSt').textContent=$('st').textContent}).observe($('st'),{childList:true,characterData:true,subtree:true});
 
 // ---- Images ----
 let imgs=[];
@@ -664,11 +664,18 @@ async function callAI2(input,opts={},json=false){
     opts.onText&&opts.onText({text,delta:text});return{text,truncated:false};
   }
 }
+let lastCall=0;
 async function callAny(input,opts,json){
+  const gap=CFG.prov==='gemini'?4000:1000;const wait=lastCall+gap-Date.now();if(wait>0)await new Promise(ok=>setTimeout(ok,wait));lastCall=Date.now();
   try{OVR=null;autoModel=autoMain;const r=await callAI(input,opts,json);autoMain=autoModel;return r}
   catch(e){
     let k2='',p2='groq';try{k2=localStorage.getItem('hz_key2')||'';p2=localStorage.getItem('hz_prov2')||'groq'}catch(x){}
-    if(!['rate_limited','busy'].includes(e.code)||!k2)throw e;
+    if(!['rate_limited','busy'].includes(e.code))throw e;
+    if(!k2){
+      if(opts&&opts._retried)throw e;
+      for(let s=35;s>0;s--){$('st').textContent=`Free limit hit for this minute. Retrying in ${s}s…`;await new Promise(ok=>setTimeout(ok,1000))}
+      return callAny(input,{...opts,_retried:true},json);
+    }
     $('st').textContent='Main key hit its limit, switching to backup…';
     OVR={prov:p2,key:k2};autoModel=autoBackup;
     try{const o={...opts};if(p2==='groq')delete o.images;const r=await callAI(input,o,json);autoBackup=autoModel;return r}finally{OVR=null;autoModel=autoMain}
