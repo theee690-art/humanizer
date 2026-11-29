@@ -92,7 +92,7 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:var(--ink);m
 
   <div class="grid" id="wrap">
     <section class="card">
-      <h2><span id="inTitle">Original</span> <span class="row"><label class="btn alt sm" style="display:inline-flex;align-items:center;cursor:pointer">Image<input type="file" id="img" accept="image/*" hidden></label><button class="btn alt sm" id="sample">Try sample</button></span></h2>
+      <h2><span id="inTitle">Original</span> <span class="row"><label class="btn alt sm" style="display:inline-flex;align-items:center;cursor:pointer">Image / file<input type="file" id="img" accept="image/*,.pdf,.docx,.txt,.md" hidden></label><button class="btn alt sm" id="sample">Try sample</button></span></h2>
       <div id="imgNote" class="status" style="min-height:0"></div>
       <textarea id="inp" placeholder="Paste text or code here…" spellcheck="false"></textarea>
       <div class="dial"><span class="num" id="n0">–</span><span class="verdict" id="v0">AI score</span></div>
@@ -117,8 +117,12 @@ details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:var(--ink);m
     <textarea id="spoken" style="min-height:160px" placeholder="Tap here, then the 🎤 on your keyboard, and talk. Say it your way, in your order, with your own examples."></textarea>
     <div class="row"><button class="btn" id="tidyBtn">Tidy punctuation</button><button class="btn alt" id="asisBtn">Use as-is</button></div>
   </section>
+  <section class="card" style="margin-top:14px" id="styleCard">
+    <h2><span>My writing style <span style="font:500 13px 'Instrument Sans';color:var(--mute)">saved on this device</span></span> <label class="btn alt sm" style="display:inline-flex;align-items:center;cursor:pointer">+ Image / file<input type="file" class="addFile" data-t="styleS" accept="image/*,.pdf,.docx,.txt,.md" multiple hidden></label></h2>
+    <textarea id="styleS" style="min-height:120px" placeholder="Paste 2–5 paragraphs YOU wrote yourself without AI: an old assignment, an email, long messages. The more real and casual, the better. Every rewrite will copy this style: your words, sentence length, punctuation and even your usual mistakes."></textarea>
+  </section>
   <section class="card" style="margin-top:14px" id="ownCard">
-    <h2>Your own words <span style="font:500 13px 'Instrument Sans';color:var(--mute)">optional, but it lowers the score the most</span></h2>
+    <h2><span>Your own words <span style="font:500 13px 'Instrument Sans';color:var(--mute)">optional, lowers the score most</span></span> <label class="btn alt sm" style="display:inline-flex;align-items:center;cursor:pointer">+ Image / file<input type="file" class="addFile" data-t="own" accept="image/*,.pdf,.docx,.txt,.md" multiple hidden></label></h2>
     <textarea id="own" style="min-height:96px" placeholder="Type 1–3 sentences yourself, the way you'd normally write. A real detail, opinion or example. Typos are fine. They'll be kept exactly as written, and the rest will copy your style."></textarea>
   </section>
   <div class="row" style="margin-top:14px">
@@ -263,6 +267,10 @@ function showOut(t){lastOut=t;$('out').textContent=t;$('copy').disabled=!t;docum
 const TONES={raw:'a plain, unedited first draft typed by an ordinary person in one go: simple words, straightforward sentences, a bit clunky in places, nothing clever',natural:'natural and conversational, like a thoughtful person explaining something',casual:'casual and chatty, relaxed, like a message to a friend',professional:'professional but human, like a capable person writing a work email, not a press release',student:'like a real university student writing: clear, a little uneven, plain vocabulary, occasional hedging',sms:'punchy marketing / SMS copy with urgency, short lines, direct calls to action'};
 const STR={light:'Make light edits: fix the most robotic parts and keep most of the wording.',medium:'Rewrite most sentences in fresh wording while keeping all meaning.',strong:'Fully rewrite from scratch in your own words, restructuring sentences and paragraphs, while keeping every point.'};
 
+function styleBlock(){
+  const s=($('styleS')&&$('styleS').value||'').trim();if(s.length<80)return '';
+  return `\nWRITING SAMPLES BY THE AUTHOR (their real, unedited writing):\n<<<\n${s.slice(0,6000)}\n>>>\n- This is the most important instruction: write the output exactly the way this author writes. Copy their vocabulary level, typical words and phrases, sentence length and rhythm, how they start sentences, their punctuation and capitalisation habits, and the kinds of grammar or spelling mistakes they usually make (at a similar rate). If their style conflicts with any rule above, follow their style.\n- Do NOT copy the content or topic of the samples, only the style.\n`;
+}
 function ownBlock(){
   const o=($('own')&&$('own').value||'').trim();if(!o)return '';
   return `\nThe author wrote these sentences themselves:\n<<<\n${o}\n>>>\n- Include every one of these sentences EXACTLY as written (same words, spelling and punctuation, even mistakes), placed where they fit naturally.\n- Write everything else in the same voice as these sentences: same vocabulary level, sentence length, punctuation habits and quirks. They are the style guide; the result should read as if this same person wrote all of it.\n`;
@@ -285,7 +293,7 @@ function textPrompt(src,flags,isRefine){
 Tone: ${TONES[$('tone').value]}.
 ${STR[$('str').value]}
 Rules:
-${textRules()}${ownBlock()}
+${textRules()}${styleBlock()}${ownBlock()}
 - Keep every fact, number, name and the original meaning. Do not invent facts, quotes or experiences.
 - Keep the same language as the input${'' } and roughly the same length.
 ${flags.length?'- The previous version was still flagged for: '+flags.join('; ')+'. Fix these especially.':''}
@@ -358,7 +366,7 @@ function notesPrompt(notes,len){
 Tone: ${TONES[$('tone').value]}.
 Length: about ${len} words.
 Change the order of points if a person would. You can merge or skip minor points. Give some points one quick line and spend more on one or two. Don't add new facts, numbers or quotes.
-${textRules()}${ownBlock()}
+${textRules()}${styleBlock()}${ownBlock()}
 Output ONLY the text.
 
 Notes:
@@ -368,6 +376,7 @@ ${notes}`;
 function addSlips(t,level){
   if(!+level)return t;
   const own=(($('own')&&$('own').value)||'').trim();if(own&&own.length>20)return t;
+  if((($('styleS')&&$('styleS').value)||'').trim().length>=80)return t;
   const rate=level==2?0.035:0.015;let seed=t.length;const rnd=()=>{seed=(seed*9301+49297)%233280;return seed/233280};
   return t.replace(/\b([A-Za-z][a-z']{2,})\b/g,(w,_,off)=>{
     if(rnd()>rate)return w;
@@ -472,7 +481,7 @@ def calculate_total_sales_for_each_club(input_file_path):
 function setMode(m){
   mode=m;imgs=[];$('imgNote').textContent='';$('mText').setAttribute('aria-pressed',m==='text');$('mCode').setAttribute('aria-pressed',m==='code');$('mWrite').setAttribute('aria-pressed',m==='write');
   $('inTitle').textContent=m==='write'?'Task':'Original';$('inp').placeholder=m==='write'?'Describe what to write, e.g. a 500-word essay on how social media affects sleep, for a first-year business course':'Paste text or code here…';$('go').textContent=m==='write'?'Write it':'Humanize';
-  $('wrap').classList.toggle('code',m==='code');$('ownCard').style.display=$('speakCard').style.display=m==='code'?'none':'';$('toneWrap').style.display=$('slipWrap').style.display=m==='code'?'none':'';
+  $('wrap').classList.toggle('code',m==='code');$('ownCard').style.display=$('speakCard').style.display=$('styleCard').style.display=m==='code'?'none':'';$('toneWrap').style.display=$('slipWrap').style.display=m==='code'?'none':'';
   showOut('');render(1,null);refresh();
 }
 let tmr;function refresh(){clearTimeout(tmr);tmr=setTimeout(()=>{const t=$('inp').value;render(0,mode!=='write'&&t.trim()?score(t):null);try{localStorage.setItem('hz_'+mode,t)}catch(e){}},250)}
@@ -480,7 +489,8 @@ let tmr;function refresh(){clearTimeout(tmr);tmr=setTimeout(()=>{const t=$('inp'
 $('mText').onclick=()=>{setMode('text');try{$('inp').value=localStorage.getItem('hz_text')||''}catch(e){}refresh()};
 $('mCode').onclick=()=>{setMode('code');try{$('inp').value=localStorage.getItem('hz_code')||''}catch(e){}refresh()};
 $('inp').addEventListener('input',refresh);
-try{$('own').value=localStorage.getItem('hz_own')||''}catch(e){}
+try{$('own').value=localStorage.getItem('hz_own')||'';$('styleS').value=localStorage.getItem('hz_style')||''}catch(e){}
+$('styleS').addEventListener('input',()=>{try{localStorage.setItem('hz_style',$('styleS').value)}catch(e){}});
 $('own').addEventListener('input',()=>{try{localStorage.setItem('hz_own',$('own').value)}catch(e){}});
 $('sample').onclick=()=>{$('inp').value=mode==='write'?SAMPLE_TASK:SAMPLES[mode];refresh()};
 $('mWrite').onclick=()=>{setMode('write');try{$('inp').value=localStorage.getItem('hz_write')||''}catch(e){}refresh()};
@@ -539,6 +549,7 @@ let imgs=[];
 async function canImg(){try{return sample&&(await sample.limits()).images}catch(e){return false}}
 $('img').addEventListener('change',async e=>{
   const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+  if(!f.type.startsWith('image/')){if(busy)return;busy=true;$('imgNote').textContent='Reading '+f.name+'…';try{const t=(await fileToText(f)).trim();if(mode==='write'){$('inp').value=($('inp').value.trim()+'\n\nMaterial:\n'+t).trim()}else{$('inp').value=t}refresh();$('imgNote').textContent='Text added from '+f.name+'.'}catch(err){$('imgNote').textContent=(err&&err.message)||'Couldn’t read that file.'}finally{busy=false}return}
   if(!sample){$('imgNote').textContent='Add your free key in Settings first.';return}
   if(!(await canImg())){$('imgNote').textContent='Images need Claude API or Gemini (Settings).';return}
   if(mode==='write'){imgs=[f];$('imgNote').textContent='Image attached to the task: '+f.name+' (tap Image again to replace)';return}
@@ -557,7 +568,7 @@ function writePrompt(task){
 Task: ${task}
 Tone: ${TONES[$('tone').value]}.
 If the task gives a length, match it. Use real, checkable facts only; don't invent statistics, quotes or sources. If an image is attached, use it as part of the task.
-${textRules()}${ownBlock()}
+${textRules()}${styleBlock()}${ownBlock()}
 - Don't announce what you're doing, no "Here is…", no headings unless the task clearly needs them, no bullet lists unless asked.
 Output ONLY the finished text.`;
 }
@@ -654,7 +665,7 @@ async function viaProv(pv,key,prompt,opts={}){
   }finally{OVR=null;autoModel=saved}
 }
 function paraPrompt(t){return `Rewrite this text the way a different ordinary person would explain the same thing in their own words. Keep every fact, name, number and reference. Change sentence structure, order and word choice where it feels natural. Don't make it fancier.
-${textRules()}${ownBlock()}
+${textRules()}${styleBlock()}${ownBlock()}
 Output ONLY the rewritten text.
 
 """
@@ -684,6 +695,39 @@ async function deepRun(){
   }catch(e){const c=e&&e.code;$('st').textContent=(c==='bad_key'||c==='no_key')?'Key problem. Check it in Settings.':(e&&e.message)||'Something went wrong.'}
   finally{busy=false;$('go').disabled=$('deep').disabled=false}
 }
+
+// ---- Add samples from images / PDF / Word / text ----
+function loadLib(src,test){return test()?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('Could not load reader'));document.head.appendChild(s)})}
+async function fileToText(f){
+  const n=(f.name||'').toLowerCase();
+  if(f.type.startsWith('image/')){
+    if(!sample||!(await sample.limits()).images)throw new Error('Reading images needs the AI with image support.');
+    const r=await sample('Transcribe all the text in this image exactly as written, including spelling mistakes and handwriting quirks. Keep paragraphs. Output only the text.',{images:[f],cache:false,modelTier:'quick'});
+    return strip(r.text||'');
+  }
+  if(n.endsWith('.txt')||n.endsWith('.md')||f.type.startsWith('text/'))return await f.text();
+  if(n.endsWith('.docx')){
+    await loadLib('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js',()=>window.mammoth);
+    const r=await window.mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()});return r.value||'';
+  }
+  if(n.endsWith('.pdf')){
+    await loadLib('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',()=>window.pdfjsLib);
+    try{window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}catch(e){}
+    const pdf=await window.pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let out='';
+    for(let i=1;i<=Math.min(pdf.numPages,15);i++){const c=await (await pdf.getPage(i)).getTextContent();out+=c.items.map(x=>x.str).join(' ')+'\n\n'}
+    return out;
+  }
+  throw new Error('Use a photo, PDF, Word (.docx) or text file.');
+}
+document.querySelectorAll('.addFile').forEach(inp=>inp.addEventListener('change',async e=>{
+  const files=[...(e.target.files||[])];e.target.value='';if(!files.length)return;
+  const ta=$(inp.dataset.t);if(busy)return;busy=true;
+  try{
+    for(const f of files){$('st').textContent='Reading '+f.name+'…';const t=(await fileToText(f)).trim();if(t)ta.value=(ta.value.trim()?ta.value.trim()+'\n\n':'')+t}
+    ta.dispatchEvent(new Event('input'));$('st').textContent='Added. Check it’s your own writing, then Humanize.';
+  }catch(err){$('st').textContent=(err&&err.message)||'Couldn’t read that file.'}
+  finally{busy=false}
+}));
 $('go').onclick=()=>mode==='write'?generate():(mode==='text'&&$('deepMode').value==='1'?deepRun():humanize());$('deep').onclick=deep;
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(lastOut);$('copy').textContent='Copied'}catch(e){$('copy').textContent='Select & copy'}setTimeout(()=>$('copy').textContent='Copy',1500)};
 
